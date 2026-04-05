@@ -1,0 +1,114 @@
+Options -Indexes
+
+AddDefaultCharset UTF-8
+AddType text/css .css
+# ── Custom Error Documents ──
+ErrorDocument 404 /mediqueue/pages/404.php
+ErrorDocument 403 /mediqueue/pages/unauthorized.php
+
+# ── Security Headers ──
+<IfModule mod_headers.c>
+    Header set X-XSS-Protection "1; mode=block"
+    Header always append X-Frame-Options SAMEORIGIN
+    Header set X-Content-Type-Options "nosniff"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# ── Caching Policy (CRITICAL FIX: Prevents aggressive browser caching) ──
+<IfModule mod_expires.c>
+    ExpiresActive On
+    
+    # HTML & PHP - NO CACHE (always revalidate)
+    ExpiresByType text/html "now"
+    ExpiresByType application/x-httpd-php "now"
+    
+    # CSS & JS - CACHE 30 days (use version query string for cache busting)
+    ExpiresByType text/css "access plus 30 days"
+    ExpiresByType application/javascript "access plus 30 days"
+    ExpiresByType application/x-javascript "access plus 30 days"
+    
+    # Images - CACHE 90 days
+    ExpiresByType image/png "access plus 90 days"
+    ExpiresByType image/jpeg "access plus 90 days"
+    ExpiresByType image/gif "access plus 90 days"
+    ExpiresByType image/webp "access plus 90 days"
+    ExpiresByType image/svg+xml "access plus 90 days"
+    
+    # Fonts - CACHE 1 year
+    ExpiresByType font/ttf "access plus 1 year"
+    ExpiresByType font/otf "access plus 1 year"
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+</IfModule>
+
+<IfModule mod_headers.c>
+    # HTML & PHP - NEVER CACHE (CRITICAL FIX)
+    <FilesMatch "\.(php|html)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate, max-age=0"
+        Header set Pragma "no-cache"
+        Header set Expires "Wed, 21 Oct 2015 07:28:00 GMT"
+    </FilesMatch>
+    
+    # CSS & JS - CACHE WITH REVALIDATION
+    <FilesMatch "\.(css|js)$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+    
+    # Static Assets - LONG-TERM CACHE
+    <FilesMatch "\.(png|jpg|jpeg|gif|webp|woff|woff2|ttf|otf|svg)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>
+
+# ── PHP Security Settings ──
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_value session.cookie_httponly 1
+    php_value session.use_strict_mode 1
+    php_value session.cookie_samesite "Lax"
+</IfModule>
+
+# ── Block Direct Access to Sensitive Files ──
+<FilesMatch "(config|auth|functions|api_guard|rate_limiter|mailer|email_templates)\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order deny,allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# ── Block Access to Storage / Data directories ──
+RewriteEngine On
+
+# Block access to rate limit storage
+RewriteRule ^storage/ - [F,L]
+
+# ── Block Common Attack Patterns ──
+# SQL injection patterns
+RewriteCond %{QUERY_STRING} (union.*select|insert.*into|delete.*from|drop.*table|update.*set) [NC,OR]
+# Path traversal
+RewriteCond %{QUERY_STRING} (\.\./\.\.) [NC,OR]
+# Null byte injection
+RewriteCond %{QUERY_STRING} (%00) [NC,OR]
+# Script injection via URL
+RewriteCond %{QUERY_STRING} (<script[^>]*>) [NC]
+RewriteRule .* - [F,L]
+
+# Block direct access to .php files inside /includes/
+RewriteRule ^includes/.*\.php$ - [F,L]
+
+# Allow AJAX/API calls to api/ endpoints (remove the old block rule)
+# API files are accessed via fetch() from the frontend
+
+# Redirect all non-existent file requests to index.php (for SPA-style routing)
+# Since the landing page index.php is inside pages/, we'll point it there
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ pages/index.php [QSA,L]
+
+# ── HTTPS Redirect (Uncomment when SSL is active on ByetHost) ──
+# When your ByetHost domain has SSL enabled, uncomment these lines:
+# RewriteCond %{HTTPS} !=on
+# RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]

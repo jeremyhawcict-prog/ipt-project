@@ -1,0 +1,23 @@
+# MediQueue — API directory rules
+# Allow direct access to PHP endpoints but block everything else.
+
+# Deny access to non-PHP files (prevent exposing logs, temp data, etc.)
+<FilesMatch "\.(?!php$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Deny,Allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Prevent directory listing
+Options -Indexes
+
+# Ensure JSON content-type for API responses
+<IfModule mod_headers.c>
+    Header set Content-Type "application/json; charset=UTF-8" "expr=%{CONTENT_TYPE} == ''"
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "DENY"
+</IfModule>
